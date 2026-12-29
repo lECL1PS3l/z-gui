@@ -9,8 +9,9 @@ def data_dir() -> Path:
     override = os.environ.get("ZGUI_DATA_DIR")
     if override:
         return Path(override)
-    base = os.environ.get("ProgramData") or r"C:\ProgramData"
-    return Path(base) / "Z-GUI"
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent.parent / "data"
 
 
 def resource_dir() -> Path:

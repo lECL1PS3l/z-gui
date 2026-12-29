@@ -161,6 +161,9 @@ class Tester:
         self._proc = None
 
     def _start(self, name: str) -> bool:
+        if procs.winws_running():
+            procs.kill_winws()
+            time.sleep(0.3)
         argv = self.zapret.argv_for(name)
         for arg in argv:
             for prefix in ("--hostlist=", "--hostlist-exclude=", "--ipset=", "--ipset-exclude="):
@@ -195,7 +198,13 @@ class Tester:
 
     def _stop(self) -> None:
         procs.kill_winws()
-        time.sleep(0.6)
+        deadline = time.monotonic() + 3.0
+        while procs.winws_running() and time.monotonic() < deadline:
+            procs.kill_winws()
+            time.sleep(0.2)
+        if procs.winws_running():
+            log.warning("не удалось завершить winws: %s", procs.winws_pids())
+        time.sleep(0.2)
 
     def _curl(self, target, kind: str, flags: tuple[str, ...]) -> Check:
         result = procs.run(

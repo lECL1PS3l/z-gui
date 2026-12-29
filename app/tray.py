@@ -56,7 +56,7 @@ class TrayApp:
     def _init(self) -> None:
         try:
             procs.foreign_apps(Path(sys.executable))
-            procs.foreign_winws(paths.zapret_dir() / "bin" / "winws.exe")
+            procs.foreign_winws(self.zapret.winws)
         except Exception as exc:
             log.warning("очистка процессов: %s", exc)
         try:
@@ -78,16 +78,6 @@ class TrayApp:
             except Exception:
                 log.warning("мост не запустился")
         threading.Thread(target=self._scheduler, name="zgui-scheduler", daemon=True).start()
-        threading.Thread(target=self._guard, name="zgui-guard", daemon=True).start()
-
-    def _guard(self) -> None:
-        while not self._stop.is_set():
-            try:
-                procs.foreign_apps(Path(sys.executable))
-                procs.foreign_winws(paths.zapret_dir() / "bin" / "winws.exe")
-            except Exception:
-                pass
-            self._stop.wait(30)
 
     def _async(self, function) -> dict:
         threading.Thread(target=function, daemon=True).start()

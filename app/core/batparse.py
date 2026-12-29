@@ -4,6 +4,24 @@ import re
 from pathlib import Path
 
 VAR_RE = re.compile(r"%([^%\s]+)%")
+WINWS_RE = re.compile(r"winws2?\.exe", re.IGNORECASE)
+
+YT_WS_MODES: dict[str, tuple[str, str]] = {
+    "disabled": ("", ""),
+    "ws-fake": (
+        "--lua-desync=fake:blob=gz:tcp_seq=-10000:tcp_ack=-66000:ip_id=zero:repeats=5 "
+        "--lua-desync=multidisorder:pos=1,midsld:ip_id=zero",
+        "--blob=gz:0x00000000",
+    ),
+    "ws-disorder": (
+        "--lua-desync=multidisorder:pos=1,midsld-1:ip_id=zero",
+        "",
+    ),
+    "ws-disorder2": (
+        "--lua-desync=multidisorder:pos=1,sld+2,midsld+2,endhost-3:ip_id=zero",
+        "",
+    ),
+}
 
 
 class BatParseError(ValueError):
@@ -50,26 +68,40 @@ def split_windows_args(text: str) -> list[str]:
     return result
 
 
+def _skipped(line: str) -> bool:
+    stripped = line.strip()
+    if not stripped:
+        return True
+    if stripped.startswith("::"):
+        return True
+    lowered = stripped.lower()
+    return lowered.startswith("rem ") or lowered == "rem"
+
+
 def logical_lines(text: str) -> list[str]:
     result: list[str] = []
     buffer = ""
+    pending = False
     for raw in text.splitlines():
         line = raw.rstrip()
-        buffer += line
-        if buffer.endswith("^"):
-            buffer = buffer[:-1]
+        if pending:
+            if not line.strip():
+                continue
+            buffer += line
+        else:
+            if _skipped(line):
+                continue
+            buffer = line
+        stripped = buffer.rstrip()
+        if stripped.endswith("^"):
+            buffer = stripped[:-1]
+            pending = True
             continue
+        pending = False
         full = buffer
         buffer = ""
-        stripped = full.strip()
-        if not stripped:
-            continue
-        if stripped.startswith("::"):
-            continue
-        lowered = stripped.lower()
-        if lowered.startswith("rem ") or lowered == "rem":
-            continue
-        result.append(full)
+        if not _skipped(full):
+            result.append(full)
     if buffer.strip():
         result.append(buffer)
     return result
@@ -83,6 +115,42 @@ def substitute(text: str, variables: dict[str, str]) -> str:
         return lookup.get(key, "")
 
     return VAR_RE.sub(replace, text)
+
+
+def youtube_ws_vars(base_dir: Path) -> tuple[str, str]:
+    root = Path(base_dir)
+    mode = "ws-disorder"
+    path = root / "utils" / "youtube_ws.enabled"
+    try:
+        for raw in path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            line = raw.strip()
+            if "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            if key.strip().lower() == "mode":
+                mode = value.strip().lower()
+    except OSError:
+        pass
+    if mode not in YT_WS_MODES:
+        mode = "disabled"
+    actions, extra = YT_WS_MODES[mode]
+    if mode == "disabled":
+        return "", ""
+    lua = root / "lua"
+    options = (
+        "--wf-tcp-empty=1 --ipcache-hostname=1 "
+        f'--lua-init=@"{lua / "wssize-compensate.lua"}" '
+        f'--lua-init=@"{lua / "wssize-retry.lua"}"'
+    )
+    if extra:
+        options += " " + extra
+    profile = (
+        "--name=GooglevideoWS --filter-tcp=443 --hostlist-domains=googlevideo.com "
+        "--payload=all --in-range=-s1 --lua-desync=wssize_first_retry "
+        "--lua-desync=wssize_compensate --in-range=x --lua-desync=wssize:wsize=1:scale=1 "
+        f"--payload=tls_client_hello {actions} --new"
+    )
+    return options, profile
 
 
 def extract_argv(
@@ -102,20 +170,27 @@ def extract_argv(
     lists = str(lists_dir)
     if not lists.endswith("\\"):
         lists += "\\"
+    lua = str(Path(base_dir) / "lua")
+    if not lua.endswith("\\"):
+        lua += "\\"
+    game = game_tcp if game_tcp != "12" else game_udp
+    yt_options, yt_profile = youtube_ws_vars(base_dir)
     variables = {
         "~dp0": base,
         "BIN": bindir,
         "LISTS": lists,
+        "LUA": lua,
         "GameFilterTCP": game_tcp,
         "GameFilterUDP": game_udp,
-        "GameFilter": game_tcp,
+        "GameFilter": game,
+        "YoutubeWSOptions": yt_options,
+        "YoutubeWSProfile": yt_profile,
     }
     for line in logical_lines(text):
-        lowered = line.lower()
-        position = lowered.find("winws.exe")
-        if position < 0:
+        match = WINWS_RE.search(line)
+        if not match:
             continue
-        rest = line[position + len("winws.exe"):]
+        rest = line[match.end():]
         if rest.startswith('"'):
             rest = rest[1:]
         rest = substitute(rest, variables)

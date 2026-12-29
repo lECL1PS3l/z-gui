@@ -29,6 +29,9 @@ def _process_names() -> list[str]:
     try:
         import psutil
 
+        clear = getattr(psutil.process_iter, "cache_clear", None)
+        if callable(clear):
+            clear()
         names: list[str] = []
         for proc in psutil.process_iter(["name"]):
             try:

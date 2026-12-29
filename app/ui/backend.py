@@ -186,7 +186,7 @@ class Backend(QObject):
     def _boot(self) -> None:
         try:
             procs.foreign_apps(Path(sys.executable))
-            procs.foreign_winws(paths.zapret_dir() / "bin" / "winws.exe")
+            procs.foreign_winws(self.zapret.winws)
         except Exception as exc:
             log.warning("очистка процессов: %s", exc)
         try:
@@ -273,6 +273,7 @@ class Backend(QObject):
         self._refresh()
 
         def worker() -> None:
+            title = "Не удалось выключить Zapret" if enabled else "Не удалось включить Zapret"
             try:
                 if enabled:
                     self.zapret.disable()
@@ -280,10 +281,13 @@ class Backend(QObject):
                     self.zapret.enable(strategy)
                 self._post(self._clear_error)
             except ZapretError as exc:
-                title = "Не удалось выключить Zapret" if enabled else "Не удалось включить Zapret"
-                self._post(lambda: self._fail(title, exc.reason, retry=None if enabled else "enable"))
+                self._post(
+                    lambda reason=exc.reason: self._fail(
+                        title, reason, retry=None if enabled else "enable"
+                    )
+                )
             except Exception as exc:
-                self._post(lambda: self._fail("Ошибка Zapret", str(exc)))
+                self._post(lambda message=str(exc): self._fail("Ошибка Zapret", message))
             finally:
                 self._zapret_busy = False
                 self._post(self._refresh)
@@ -300,6 +304,7 @@ class Backend(QObject):
         self._refresh()
 
         def worker() -> None:
+            title = "Не удалось выключить Telegram" if running else "Не удалось включить Telegram"
             try:
                 if running:
                     response = ipc.call("bridge.stop", timeout=8.0)
@@ -326,8 +331,7 @@ class Backend(QObject):
                             pass
                 self._post(self._clear_error)
             except Exception as exc:
-                title = "Не удалось выключить Telegram" if running else "Не удалось включить Telegram"
-                self._post(lambda: self._fail(title, str(exc)))
+                self._post(lambda message=str(exc): self._fail(title, message))
             finally:
                 self._zapret_busy = False
                 self._post(self._refresh)
@@ -346,9 +350,17 @@ class Backend(QObject):
                 self.zapret.set_game_filter(bool(enabled))
                 self._post(self._clear_error)
             except ZapretError as exc:
-                self._post(lambda: self._fail("Не удалось переключить Game Filter", exc.reason, retry="enable"))
+                self._post(
+                    lambda reason=exc.reason: self._fail(
+                        "Не удалось переключить Game Filter", reason, retry="enable"
+                    )
+                )
             except Exception as exc:
-                self._post(lambda: self._fail("Не удалось переключить Game Filter", str(exc)))
+                self._post(
+                    lambda message=str(exc): self._fail(
+                        "Не удалось переключить Game Filter", message
+                    )
+                )
             finally:
                 self._zapret_busy = False
                 self._post(self._refresh)
@@ -401,7 +413,7 @@ class Backend(QObject):
                 result = tester.run(progress)
                 self._post(lambda: self._test_finished(result))
             except Exception as exc:
-                self._post(lambda: self._test_failed(str(exc)))
+                self._post(lambda message=str(exc): self._test_failed(message))
             finally:
                 self._post(self._test_cleanup)
 
@@ -496,9 +508,17 @@ class Backend(QObject):
                     self.zapret.enable(chosen)
                 self._post(self._applied)
             except ZapretError as exc:
-                self._post(lambda: self._fail("Не удалось применить стратегию", exc.reason, retry="enable"))
+                self._post(
+                    lambda reason=exc.reason: self._fail(
+                        "Не удалось применить стратегию", reason, retry="enable"
+                    )
+                )
             except Exception as exc:
-                self._post(lambda: self._fail("Не удалось применить стратегию", str(exc)))
+                self._post(
+                    lambda message=str(exc): self._fail(
+                        "Не удалось применить стратегию", message
+                    )
+                )
             finally:
                 self._apply_busy = False
                 self._post(self._refresh)
@@ -537,9 +557,17 @@ class Backend(QObject):
                 else:
                     self._post(self._clear_error)
             except ZapretError as exc:
-                self._post(lambda: self._fail("Не удалось включить Zapret", exc.reason, retry="enable"))
+                self._post(
+                    lambda reason=exc.reason: self._fail(
+                        "Не удалось включить Zapret", reason, retry="enable"
+                    )
+                )
             except Exception as exc:
-                self._post(lambda: self._fail("Не удалось выполнить исправление", str(exc)))
+                self._post(
+                    lambda message=str(exc): self._fail(
+                        "Не удалось выполнить исправление", message
+                    )
+                )
             finally:
                 self._zapret_busy = False
                 self._post(self._refresh)
@@ -584,9 +612,13 @@ class Backend(QObject):
                         self.zapret.enable(data.get("strategy"))
                 self._post(self._clear_error)
             except ZapretError as exc:
-                self._post(lambda: self._fail("Не удалось восстановить", exc.reason))
+                self._post(
+                    lambda reason=exc.reason: self._fail("Не удалось восстановить", reason)
+                )
             except Exception as exc:
-                self._post(lambda: self._fail("Не удалось восстановить", str(exc)))
+                self._post(
+                    lambda message=str(exc): self._fail("Не удалось восстановить", message)
+                )
             finally:
                 self._zapret_busy = False
                 self._post(self._refresh)
@@ -641,7 +673,7 @@ class Backend(QObject):
                 )
                 self._post(self._update_done)
             except Exception as exc:
-                self._post(lambda: self._update_failed(str(exc)))
+                self._post(lambda message=str(exc): self._update_failed(message))
             finally:
                 self._update_busy = False
                 self._post(self._refresh)

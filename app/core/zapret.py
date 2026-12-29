@@ -40,13 +40,7 @@ def service_status(text: str, code: int) -> str:
 
 
 def validate_tree(root: Path) -> bool:
-    root = Path(root)
-    return (
-        (root / "bin" / "winws.exe").exists()
-        and (root / "service.bat").exists()
-        and any(root.glob("general*.bat"))
-        and (root / "bin" / "WinDivert64.sys").exists()
-    )
+    return payload.validate_tree(root)
 
 
 def tcp_timestamps_enabled() -> bool | None:
@@ -90,6 +84,9 @@ class Zapret:
 
     @property
     def winws(self) -> Path:
+        modern = self.root / "bin" / "winws2.exe"
+        if modern.exists():
+            return modern
         return self.root / "bin" / "winws.exe"
 
     @property
@@ -166,6 +163,8 @@ class Zapret:
 
     def _create_service(self, strategy: str) -> None:
         argv = self.argv_for(strategy)
+        if self.winws.name.lower() == "winws2.exe":
+            argv = ["--chdir", *argv]
         binpath = subprocess.list2cmdline([str(self.winws), *argv])
         result = self._sc(
             "create",
@@ -183,22 +182,23 @@ class Zapret:
                 _first_line(result.text) or "sc.exe create завершился с ошибкой",
             )
         self._sc("description", SRVC, DESCRIPTION)
-        self._sc("start", SRVC, timeout=25)
+        started = self._sc("start", SRVC, timeout=25)
+        if started.code != 0:
+            log.warning("sc start zapret: код %s %s", started.code, _first_line(started.text))
 
     def _wait_running(self, timeout: float = 15.0) -> bool:
         deadline = time.monotonic() + timeout
-        seen = False
         while time.monotonic() < deadline:
-            if procs.winws_running():
-                seen = True
-                time.sleep(0.8)
-                if procs.winws_running():
-                    return True
-            if self.status() == "running" and not seen:
+            if self.status() == "running" and procs.winws_running():
                 time.sleep(0.5)
-                if procs.winws_running() or self.status() == "running":
+                if self.status() == "running" and procs.winws_running():
                     return True
             time.sleep(0.4)
+        log.warning(
+            "служба zapret не запустилась: состояние=%s процессы=%s",
+            self.status(),
+            procs.winws_pids(),
+        )
         return False
 
     def _enable_locked(self, strategy: str | None) -> str:

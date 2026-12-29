@@ -7,10 +7,10 @@ Windows 10/11 x64. Права администратора.
 ## Скачать
 
 <p align="center">
-  <a href="https://github.com/lECL1PS3l/z-gui/releases/download/v1.0.2/Z-GUI-1.0.2-win64.zip"><img src="https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-Z--GUI%201.0.2-3399FF?style=for-the-badge" alt="Скачать Z-GUI 1.0.2"></a>
+  <a href="https://github.com/lECL1PS3l/z-gui/releases/download/v1.1.0/Z-GUI-1.1.0-win64.zip"><img src="https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-Z--GUI%201.1.0-3399FF?style=for-the-badge" alt="Скачать Z-GUI 1.1.0"></a>
 </p>
 
-<p align="center">SHA-256: <code>B90D79F0D9DC9EFF6E06A2433DD6D588845368B2C45081C81A3BA78BB03E84D6</code></p>
+<p align="center">SHA-256: <code>11466D86031F459308ACB7E5662699CDE5164CA16E128346AF38CEB514952773</code></p>
 
 <p align="center">
   <img src="preview.png" width="422" alt="Z-GUI">

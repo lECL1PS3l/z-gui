@@ -6,6 +6,16 @@ from dataclasses import dataclass
 from pathlib import Path
 
 CREATE_NO_WINDOW = 0x08000000
+WINWS_NAMES = ("winws.exe", "winws2.exe")
+
+
+def _iter_procs(attrs: list[str]):
+    import psutil
+
+    clear = getattr(psutil.process_iter, "cache_clear", None)
+    if callable(clear):
+        clear()
+    return psutil.process_iter(attrs)
 
 
 @dataclass(frozen=True)
@@ -52,12 +62,12 @@ def winws_pids() -> list[int]:
     import psutil
 
     pids: list[int] = []
-    for proc in psutil.process_iter(["pid", "name"]):
+    for proc in _iter_procs(["pid", "name"]):
         try:
             name = (proc.info.get("name") or "").lower()
         except psutil.Error:
             continue
-        if name == "winws.exe":
+        if name in WINWS_NAMES:
             pids.append(int(proc.info["pid"]))
     return pids
 
@@ -70,19 +80,25 @@ def kill_winws(timeout: float = 8.0) -> int:
     import psutil
 
     killed = 0
-    for proc in psutil.process_iter(["pid", "name"]):
+    for proc in _iter_procs(["pid", "name"]):
         try:
             name = (proc.info.get("name") or "").lower()
         except psutil.Error:
             continue
-        if name != "winws.exe":
+        if name not in WINWS_NAMES:
             continue
         try:
             proc.kill()
             proc.wait(timeout=timeout)
             killed += 1
-        except psutil.Error:
-            pass
+        except psutil.NoSuchProcess:
+            continue
+        except psutil.Error as exc:
+            from ..logs import get_logger
+
+            get_logger("z-gui.procs").warning(
+                "не удалось завершить %s (pid %s): %s", name, proc.info.get("pid"), exc
+            )
     return killed
 
 
@@ -97,9 +113,9 @@ def foreign_winws(our_exe: Path) -> int:
 
     target = _norm(str(our_exe))
     killed = 0
-    for proc in psutil.process_iter(["pid", "name", "exe"]):
+    for proc in _iter_procs(["pid", "name", "exe"]):
         try:
-            if (proc.info.get("name") or "").lower() != "winws.exe":
+            if (proc.info.get("name") or "").lower() not in WINWS_NAMES:
                 continue
             exe = _norm(proc.info.get("exe"))
             if not exe or exe == target:
@@ -117,7 +133,7 @@ def foreign_apps(our_exe: Path) -> int:
     target = _norm(str(our_exe))
     current = os.getpid()
     killed = 0
-    for proc in psutil.process_iter(["pid", "name", "exe"]):
+    for proc in _iter_procs(["pid", "name", "exe"]):
         try:
             if int(proc.info.get("pid") or 0) == current:
                 continue

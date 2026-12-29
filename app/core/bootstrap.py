@@ -4,7 +4,7 @@ from datetime import datetime
 
 from .. import __version__, paths
 from ..logs import get_logger
-from . import ipset, payload, versions
+from . import ipset, payload, procs, versions
 from . import zapret as zapret_mod
 from .locks import ops_lock
 from .state import StateStore
@@ -72,10 +72,26 @@ def ensure_ready() -> dict:
                         if list_path.exists() and installed_current
                         else None
                     )
+                    zapret = zapret_mod.Zapret(root=paths.zapret_dir(), store=store)
+                    was_running = zapret.status() == "running" or procs.winws_running()
+                    was_enabled = bool(current.get("zapret_enabled")) or was_running
+                    if was_running:
+                        try:
+                            zapret.remove_service()
+                        except Exception as exc:
+                            log.warning("не удалось остановить службу перед обновлением: %s", exc)
                     payload.install_zip(archive, paths.zapret_dir(), ipset_mode=mode)
                     changes["zapret_version"] = zapret_version
                     changes["zapret_published_at"] = zapret_date
                     changes["zapret_installed_at"] = now
+                    if was_enabled:
+                        try:
+                            chosen = zapret.enable(current.get("strategy"))
+                            changes["zapret_enabled"] = True
+                            changes["strategy"] = chosen
+                        except Exception as exc:
+                            log.warning("не удалось вернуть службу после обновления: %s", exc)
+                            changes["zapret_enabled"] = False
                     log.info("zapret %s установлен", zapret_version)
     if zapret_mod.validate_tree(paths.zapret_dir()):
         payload.ensure_user_lists(paths.zapret_dir())

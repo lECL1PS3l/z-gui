@@ -12,7 +12,9 @@ PRESERVED = (
     "lists/list-exclude-user.txt",
     "lists/ipset-exclude-user.txt",
     "utils/game_filter.enabled",
+    "utils/youtube_ws.enabled",
 )
+WINWS_CANDIDATES = ("bin/winws.exe", "bin/winws2.exe")
 
 USER_LISTS = {
     "lists/ipset-exclude-user.txt": "203.0.113.113/32\n",
@@ -73,7 +75,7 @@ def extract_zip(zip_path: Path, dest: Path) -> None:
 def validate_tree(root: Path) -> bool:
     root = Path(root)
     return (
-        (root / "bin" / "winws.exe").exists()
+        any((root / name).is_file() for name in WINWS_CANDIDATES)
         and (root / "service.bat").exists()
         and any(root.glob("general*.bat"))
         and (root / "bin" / "WinDivert64.sys").exists()
